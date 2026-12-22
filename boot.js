@@ -1,10 +1,17 @@
 // Läuft vor allem anderen (ohne defer im <head>), deshalb nur einfaches JavaScript.
-// 1) Farbthema sofort setzen, damit beim Start nicht kurz die Standardfarben aufblitzen.
+// 1) Farbthema und hell/dunkel sofort setzen, damit beim Start nicht kurz die falschen Farben aufblitzen.
 (function () {
+  var root = document.documentElement;
+  var dark = false;
+  try { dark = matchMedia('(prefers-color-scheme: dark)').matches; } catch (e) { /* dann hell */ }
+  root.setAttribute('data-mode', dark ? 'dark' : 'light');
   try {
     var d = JSON.parse(localStorage.getItem('zyklus-daten') || 'null');
     var t = d && d.settings && d.settings.theme;
-    if (typeof t === 'string' && /^[a-z]{2,20}$/.test(t) && t !== 'rose') document.documentElement.setAttribute('data-theme', t);
+    if (typeof t === 'string' && /^[a-z]{2,20}$/.test(t) && t !== 'rose') root.setAttribute('data-theme', t);
+    var m = d && d.settings && d.settings.mode;
+    if (m === 'light' || m === 'dark') root.setAttribute('data-mode', m);
+    if (d && d.settings && d.settings.glass === false) root.setAttribute('data-solid', '');
   } catch (e) { /* dann eben Standardfarben – app.js setzt das Thema gleich danach noch einmal */ }
 })();
 
@@ -20,7 +27,7 @@
     box.textContent = 'Die App ist nicht richtig gestartet. Deine Einträge sind sicher. ';
     var b = document.createElement('button');
     b.textContent = 'App neu laden';
-    b.style.cssText = 'display:block;margin:12px auto 0;padding:12px 20px;border:0;border-radius:999px;background:#c8336a;color:#fff;font:700 16px -apple-system,system-ui,sans-serif';
+    b.style.cssText = 'display:block;margin:12px auto 0;padding:12px 20px;border:0;border-radius:999px;background:#c02f68;color:#fff;font:700 16px -apple-system,system-ui,sans-serif';
     b.onclick = function () {
       var done = function () { location.reload(); };
       try {

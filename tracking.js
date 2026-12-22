@@ -200,11 +200,12 @@ export function favorites(days, sinceIso, opt = {}) {
 }
 
 // „Wie gestern“: Auswahl eines anderen Tages in den Entwurf übernehmen. Was im Entwurf schon steht, bleibt –
-// übernommen wird nur in Kategorien, die noch leer sind. Periode, Schmierblutung, Schlaf, Gewicht und Notiz
-// werden nie kopiert (die gehören zu genau einem Tag). Ergebnis: Anzahl übernommener Einträge.
+// übernommen wird nur in Kategorien, die noch leer sind. Periode, Schmierblutung, Schlaf, Sex, Pille, Gewicht und
+// Notiz werden nie kopiert (die gehören zu genau einem Tag). Ergebnis: Anzahl übernommener Einträge.
+const ONE_DAY = ['period', 'spot', 'sleepq', 'sex', 'bc'];
 export function copyTags(draft, from, skip = []) {
   if (!from) return 0;
-  const no = new Set(['period', 'spot', ...skip]);
+  const no = new Set([...ONE_DAY, ...skip]);
   let added = 0;
   for (const c of CHIP_CATS) {
     if (no.has(c.id)) continue;
@@ -228,11 +229,22 @@ export function copyPreview(draft, from, skip = []) {
 }
 
 // Einträge durchsuchen: Notizen, eigene Tags und die Namen der gewählten Optionen. Neueste zuerst.
-// Groß/klein und Umlaute sind egal: „arzt“ findet auch „Ärztin“ (gleich lange Ersetzung, damit der Ausschnitt stimmt).
-const fold = s => String(s).toLowerCase().replace(/ä/g, 'a').replace(/ö/g, 'o').replace(/ü/g, 'u');
+// Groß/klein, Umlaute und ß sind egal: „arzt“ findet auch „Ärztin“, „heisshunger“ auch „Heißhunger“.
+export const fold = s => String(s).toLowerCase().replace(/ä/g, 'a').replace(/ö/g, 'o').replace(/ü/g, 'u').replace(/ß/g, 'ss');
+// Findet needle in text; liefert [Anfang, Ende] im Originaltext oder null.
+export function findText(text, needle) {
+  const map = []; // Stelle im vereinfachten Text -> Stelle im Original („ß“ wird dort zu zwei Zeichen)
+  let flat = '';
+  const src = String(text);
+  for (let i = 0; i < src.length; i++) for (const c of fold(src[i])) { flat += c; map.push(i); }
+  const n = fold(needle);
+  const i = n ? flat.indexOf(n) : -1;
+  return i < 0 ? null : [map[i], map[i + n.length - 1] + 1];
+}
+const hits = (text, needle) => findText(text, needle) !== null;
 // Ergebnis: [{ iso, note: { pre, hit, post } | null, tags: [{ cat, id }] }]
 export function searchEntries(days, q, max = 40) {
-  const needle = fold(String(q || '').trim());
+  const needle = String(q || '').trim();
   if (needle.length < 2) return [];
   const out = [];
   for (const iso of Object.keys(days || {}).sort().reverse()) {
@@ -242,15 +254,16 @@ export function searchEntries(days, q, max = 40) {
     for (const c of CHIP_CATS) {
       for (const id of (e.tags && e.tags[c.id]) || []) {
         const o = OPT[c.id][id];
-        if (o && (fold(o.label).includes(needle) || fold(c.name).includes(needle))) tags.push({ cat: c.id, id });
+        if (o && (hits(o.label, needle) || hits(c.name, needle))) tags.push({ cat: c.id, id });
       }
     }
-    for (const t of e.custom || []) if (fold(t).includes(needle)) tags.push({ cat: 'custom', id: t });
+    for (const t of e.custom || []) if (hits(t, needle)) tags.push({ cat: 'custom', id: t });
     let note = null;
     const text = typeof e.note === 'string' ? e.note.replace(/\s+/g, ' ') : '';
-    const i = fold(text).indexOf(needle);
-    if (i >= 0) {
-      const from = Math.max(0, i - 30), end = i + needle.length, to = Math.min(text.length, end + 70);
+    const at = findText(text, needle);
+    if (at) {
+      const [i, end] = at;
+      const from = Math.max(0, i - 30), to = Math.min(text.length, end + 70);
       note = { pre: (from ? '…' : '') + text.slice(from, i), hit: text.slice(i, end), post: text.slice(end, to) + (to < text.length ? '…' : '') };
     }
     if (!note && !tags.length) continue;

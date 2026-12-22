@@ -1,7 +1,32 @@
 // Neuigkeiten (Patchnotes) und Funktionsliste. Neueste Version immer oben.
 // Bei jedem Update hier einen Eintrag ergänzen – die App zeigt ihn nach dem Update einmal auf "Heute".
 
+// teaser: ein Satz für den Hinweis auf „Heute“.
 export const NOTES = [
+  {
+    v: '3.0',
+    date: '22.12.2026',
+    teaser: 'Liquid Glass, Eintragen mit einem Tipp und ein Bericht für den Arzttermin.',
+    items: [
+      'Liquid Glass: Leisten, Knöpfe und Blätter sind durchscheinend wie auf dem iPhone. Die Linse unten lässt sich greifen und hinüberziehen. Abschalten geht unter „Mehr“, „Aussehen“',
+      'Neues Tagesrad: jeder Zyklustag ist ein Blatt, bei der Periode so lang wie die Blutung stark war. Der Himmel dahinter wechselt mit der Phase die Farbe',
+      'Direkt auf „Heute“ eintragen: Stärke der Periode und deine häufigsten Einträge mit einem Tipp. Das geht auch für jeden anderen Tag, den du am Rad oder im Kalender auswählst',
+      'Beim Tracken wird alles von selbst gespeichert. Der Pfeil oben links stellt den Tag wieder her, wie er war',
+      'Bericht für den Arzttermin als PDF, komplett auf deinem Gerät erstellt. Du wählst Zeitraum und Inhalt',
+      'Periodentage markieren: einfach mit dem Finger über die Tage wischen',
+      'Kalender: Tag antippen zeigt, was dort steht oder was vorhergesagt ist, auch in der Zukunft',
+      'Im Kalender hervorheben: wähl z. B. Kopfschmerzen und sieh im Monat und im Jahr, wann sie auftraten',
+      '„Ist deine Periode da?“: seit heute, gestern oder vorgestern mit einem Tipp nachtragen',
+      'Rückgängig nach dem Eintragen und Löschen von Periodentagen',
+      'Hell, dunkel oder automatisch, dazu frei sortierbare Kategorien. „Mehr“ ist jetzt übersichtlich gegliedert',
+      'Behoben: Kalender und Rad zeigen fruchtbare Tage vergangener Zyklen jetzt gleich',
+      'Behoben: „Wie gestern“ übernimmt keine Schlafqualität, kein Sexleben und keine Pille mehr',
+      'Behoben: Die Seite lässt sich auch über der Mitte des Rads scrollen, und beim Drehen springt nichts mehr',
+      'Behoben: Wischen in der Suche blättert nicht mehr den Monat um, und „Heisshunger“ findet auch „Heißhunger“',
+      'Behoben: Blieb das Tracken über Nacht offen, landeten neue Einträge auf dem Vortag, und eine abgehakte Schlaftablette konnte verloren gehen',
+      'Behoben: Ein altes Backup schaltet deine Mitteilungen nicht mehr aus',
+    ],
+  },
   {
     v: '2.3',
     date: '10.11.2026',
@@ -150,64 +175,62 @@ export const NOTES = [
 
 export const APP_VERSION = NOTES[0].v;
 
-// Kurzanleitung: je Seite ein Bereich, höchstens vier kurze Punkte
+// Kurzanleitung: je Seite ein Bereich, höchstens vier kurze Punkte. icon/erster Wert: Name aus icons.js
 export const GUIDE = [
-  { em: '🌸', title: 'Deine App in einer Minute', lead: 'Du trägst ein – die App rechnet für dich.', points: [
-    ['🩸', 'Periode eintragen', 'Daraus entsteht die Vorhersage. Je mehr Zyklen, desto genauer.'],
-    ['📝', 'Tag tracken', 'Kurz festhalten, wie es dir geht. Die App findet daraus Muster.'],
-    ['🔒', 'Ganz privat', 'Kein Konto, keine Cloud. Alles bleibt auf deinem iPhone.'],
+  { icon: 'drop', title: 'Deine App in einer Minute', lead: 'Du trägst ein, die App rechnet für dich.', points: [
+    ['drop', 'Periode eintragen', 'Daraus entsteht die Vorhersage. Je mehr Zyklen, desto genauer.'],
+    ['check', 'Sagen, wie es dir geht', 'Ein Tipp genügt. Die App findet daraus Muster.'],
+    ['lock', 'Ganz privat', 'Kein Konto, keine Cloud. Alles bleibt auf deinem iPhone.'],
   ] },
-  { em: '🎡', title: 'Heute', where: 'Reiter „Heute“', lead: 'Dein Startbildschirm – alles Wichtige auf einen Blick.', points: [
-    ['🎡', 'Ring drehen', 'Zeigt jeden Tag: Zyklustag, Phase und deine Einträge.'],
-    ['🩸', '„Periode heute“', 'Ein Tipp, und der heutige Tag ist eingetragen.'],
-    ['🌤️', '„Was dich erwartet“', 'Was du an dieser Stelle im Zyklus oft hattest.'],
+  { icon: 'repeat', title: 'Heute', lead: 'Das Tagesrad zeigt deinen Zyklus, ein Blatt pro Tag.', points: [
+    ['repeat', 'Rad drehen', 'Schau dir jeden Tag an, auch vergangene und kommende. Tipp in die Mitte, um zurück zu heute zu kommen.'],
+    ['drop', 'Tropfen antippen', 'Trägt die Stärke der Periode ein. Noch ein Tipp nimmt sie wieder heraus.'],
+    ['check', 'Häufiges antippen', 'Was du oft einträgst, steht gleich darunter.'],
   ] },
-  { em: '📝', title: 'Tag tracken', where: '„Heute“ → Tag tracken', lead: 'Dauert nur ein paar Sekunden.', points: [
-    ['↺', '„Wie gestern“', 'Übernimmt deine Einträge vom Vortag mit einem Tipp.'],
-    ['⭐', 'Favoriten', 'Was du oft einträgst, steht ganz oben.'],
-    ['🧭', 'Leiste oben', 'Springt direkt zu Gefühle, Schmerzen, Schlaf …'],
-    ['✅', 'Speichern', 'Unten auf „Speichern“ tippen – fertig.'],
+  { icon: 'plus', title: 'Mehr eintragen', lead: 'Das Plus unten öffnet alles für heute.', points: [
+    ['save', 'Speichert von selbst', 'Eintragen, „Fertig“ tippen, das war’s.'],
+    ['undo', 'Vertan?', 'Der Pfeil oben links stellt den Tag wieder her, wie er war.'],
+    ['repeat', '„Wie gestern“', 'Übernimmt deine Einträge vom Vortag.'],
+    ['sliders', 'Kategorien anpassen', 'Ausblenden und sortieren, wie es dir passt.'],
   ] },
-  { em: '📅', title: 'Kalender', where: 'Reiter „Kalender“', lead: 'Rückblick und Vorschau.', points: [
-    ['👆', 'Tag antippen', 'Einträge ansehen oder nachtragen.'],
-    ['🩸', '„Periodentage markieren“', 'Vergangene Periode nachtragen: einfach die Tage antippen.'],
-    ['🗓️', 'Monatsname antippen', 'Zeigt das ganze Jahr.'],
-    ['🔎', 'Suche unten', 'Findet Notizen, Tags und Symptome.'],
+  { icon: 'calendar', title: 'Kalender', lead: 'Rückblick und Vorschau.', points: [
+    ['calendar', 'Tag antippen', 'Zeigt darunter, was dort steht oder vorhergesagt ist.'],
+    ['drop', '„Periodentage markieren“', 'Mit dem Finger über die Tage wischen.'],
+    ['spark', 'Hervorheben', 'Wähl z. B. Kopfschmerzen und sieh, wann sie auftraten.'],
+    ['search', 'Suchen', 'Findet Notizen, Tags und Symptome.'],
   ] },
-  { em: '😴', title: 'Schlaf', where: 'Karte auf „Heute“', lead: 'Zwei Tipps am Tag genügen.', points: [
-    ['🌙', 'Abends „Schlafen gehen“', 'Beim Hinlegen antippen.'],
-    ['☀️', 'Morgens „Aufgewacht“', 'Die Dauer rechnet die App selbst aus.'],
-    ['⏰', 'Vergessen?', 'Zeiten lassen sich beim Tracken unter „Schlaf“ nachtragen.'],
+  { icon: 'moon', title: 'Schlaf', lead: 'Zwei Tipps am Tag genügen.', points: [
+    ['moon', 'Abends „Schlafen gehen“', 'Beim Hinlegen antippen.'],
+    ['sun', 'Morgens „Aufgewacht“', 'Die Dauer rechnet die App selbst aus.'],
+    ['undo', 'Vergessen?', 'Die Zeiten lassen sich beim Tracken unter „Schlaf“ nachtragen.'],
   ] },
-  { em: '📊', title: 'Statistik', where: 'Reiter „Statistik“', lead: 'Was deine Einträge über dich verraten.', points: [
-    ['🔄', 'Zyklus', 'Längen, Durchschnitt und Verlauf.'],
-    ['🔍', 'Muster', 'An welchen Zyklustagen was auftritt.'],
-    ['😴', 'Schlaf', 'Schlafziel, Defizit und Rhythmus.'],
-    ['✨', 'Jahr', 'Dein Jahresrückblick.'],
+  { icon: 'chart', title: 'Statistik', lead: 'Was deine Einträge über dich verraten.', points: [
+    ['chart', 'Zyklus und Jahr', 'Längen, Durchschnitt und dein Rückblick.'],
+    ['spark', 'Muster', 'An welchen Zyklustagen was auftritt.'],
+    ['report', 'Bericht für den Arzttermin', 'Fasst alles auf ein bis zwei Seiten als PDF zusammen.'],
   ] },
-  { em: '⚙️', title: 'Mehr', where: 'Reiter „Mehr“', lead: 'Die App so einstellen, wie du sie magst.', points: [
-    ['📲', 'Mitteilungen', 'Einschalten für „Periode kommt“, „Zeit fürs Bett“ und mehr.'],
-    ['🧩', 'Anzeige', 'Ausblenden, was du nicht brauchst.'],
-    ['🎨', 'Farbthema', 'Fünf Farben zur Auswahl.'],
-    ['💾', 'Backup', 'Ab und zu speichern – sonst sind die Daten beim Handywechsel weg.'],
+  { icon: 'sliders', title: 'Mehr', lead: 'Die App so einstellen, wie du sie magst.', points: [
+    ['bell', 'Mitteilungen', 'Einschalten für „Periode kommt“, „Zeit fürs Bett“ und mehr.'],
+    ['palette', 'Aussehen', 'Fünf Farbthemen, hell oder dunkel, mit oder ohne Liquid Glass.'],
+    ['save', 'Backup', 'Ab und zu speichern, sonst sind die Daten beim Handywechsel weg.'],
   ] },
 ];
 
 export const FEATURES = [
-  ['🔮', 'Vorhersage', 'Nächste Periode aus dem Schnitt deiner letzten 8 Zyklen (ohne den kürzesten und längsten), mit typischer Spanne. Zwischenblutungen und vergessene Perioden werden erkannt und nicht mitgezählt.'],
-  ['🌱', 'Fruchtbare Tage', 'Eisprung ≈ 14 Tage vor der nächsten Periode, fruchtbar 5 Tage davor bis 1 Tag danach. Nur eine Kalender-Schätzung, kein Verhütungsmittel.'],
-  ['📝', 'Tracking', 'Periode, Schmierblutung, Gefühle, Schmerzen, PMS, Schlaf, Schlaftabletten, Sexleben, Energie, Geist, Verdauung, Ausfluss, Haut, Haare, Gewicht, Notiz und eigene Tags. Mit Suche, Wochenleiste und Sprungleiste zu jeder Kategorie.'],
-  ['⚡', 'Schnell eintragen', '„Wie gestern“ übernimmt die Einträge vom Vortag in alle noch leeren Kategorien (nie Periode, Schlaf, Gewicht oder Notiz). Darunter stehen deine Favoriten der letzten 90 Tage.'],
-  ['😴', 'Schlaf', 'Schlafen gehen / Aufgewacht per Tipp, Schlafziel, Schlafdefizit der Woche, Schlafrhythmus und Schlaf je Zyklusphase.'],
-  ['💊', 'Schlaftabletten', 'Wie oft, wann eingenommen, Schlaf mit und ohne Tablette und je Zyklusphase.'],
-  ['🎡', 'Zyklus-Rad', 'Auf „Heute“ den Ring drehen: Zyklustag, Phase und Einträge für jeden Tag, auch vergangene und kommende Zyklen.'],
-  ['🌤️', 'Was dich erwartet', 'Auf „Heute“: was du in früheren Zyklen an genau dieser Stelle oft hattest, z. B. Krämpfe zu Beginn der Periode. Nur was dort deutlich häufiger vorkommt als sonst, ab 3 Zyklen mit Einträgen.'],
-  ['🎨', 'Farbthemen', 'Rosé, Lavendel, Salbei, Pfirsich oder Ozean – jeweils hell und dunkel, passend zur iPhone-Einstellung.'],
-  ['📅', 'Kalender', 'Periode, Vorhersage, fruchtbare Tage, Eisprung und alle Einträge auf einen Blick. Vergangene Perioden schnell nachtragen. Unten: Einträge durchsuchen (Notizen, eigene Tags, Symptome).'],
-  ['📊', 'Statistik', 'Zyklusverlauf, Durchschnittswerte und Muster – zum Beispiel an welchem Zyklustag Krämpfe meistens auftreten. „Dein Zyklus auf einen Blick“ zeigt das als Farbstreifen über alle Zyklustage.'],
-  ['✨', 'Jahresrückblick', 'Unter Statistik → Jahr: getrackte Tage, Perioden, Zykluslängen, Schlaf und was du am häufigsten eingetragen hast.'],
-  ['📲', 'Mitteilungen', 'Echte Mitteilungen aufs iPhone: Periode kommt, Nachfrage bei vergessener Periode, „Was dich erwartet“, Tracken, Schlaf. Jede einzeln schaltbar, auf Wunsch mit diskreten Texten. Ein Weck-Dienst erfährt dafür nur Uhrzeiten.'],
-  ['🔔', 'Erinnerungen im Kalender', 'Termine mit Erinnerung im iPhone-Kalender: nächste Periode, fruchtbare Tage, Pille und Tracken – ganz ohne Dienst.'],
-  ['💾', 'Backup & Import', 'Alle Daten als Datei sichern (z. B. in iCloud Drive) und wiederherstellen. Daten aus Clue übernehmen.'],
-  ['🔒', 'Privat', 'Kein Konto, keine Cloud, keine Werbung. Alles bleibt auf diesem iPhone.'],
+  ['forecast', 'Vorhersage', 'Nächste Periode aus dem Schnitt deiner letzten 8 Zyklen (ohne den kürzesten und längsten), mit typischer Spanne. Zwischenblutungen und vergessene Perioden werden erkannt und nicht mitgezählt.'],
+  ['drop', 'Fruchtbare Tage', 'Eisprung etwa 14 Tage vor der nächsten Periode, fruchtbar 5 Tage davor bis 1 Tag danach. Nur eine Kalender-Schätzung, kein Verhütungsmittel.'],
+  ['repeat', 'Tagesrad', 'Ein Blatt pro Zyklustag. Drehen zeigt Phase und Einträge für jeden Tag, auch in vergangenen und kommenden Zyklen.'],
+  ['check', 'Schnell eintragen', 'Stärke der Periode und deine häufigsten Einträge der letzten 90 Tage mit einem Tipp, auf „Heute“ und im Kalender.'],
+  ['list', 'Tracking', 'Periode, Schmierblutung, Gefühle, Schmerzen, PMS, Schlaf, Schlaftabletten, Sexleben, Pille, Energie, Geist, Verdauung, Ausfluss, Haut, Haare, Gewicht, Notiz und eigene Tags. Mit Suche und Sprungleiste. Speichert von selbst, Reihenfolge frei wählbar.'],
+  ['undo', '„Wie gestern“', 'Übernimmt die Einträge vom Vortag in alle noch leeren Kategorien. Nie Periode, Schlaf, Sexleben, Pille, Gewicht oder Notiz.'],
+  ['spark', 'Was dich erwartet', 'Was du in früheren Zyklen an genau dieser Stelle oft hattest, z. B. Krämpfe zu Beginn der Periode. Nur was dort deutlich häufiger vorkommt als sonst, ab 3 Zyklen mit Einträgen.'],
+  ['calendar', 'Kalender', 'Monat und Jahr mit Periode, Vorhersage und fruchtbaren Tagen. Perioden durch Wischen nachtragen, einzelne Beschwerden hervorheben, alles durchsuchen.'],
+  ['chart', 'Statistik', 'Zykluslängen, Muster nach Zyklustagen, Gewichtsverlauf und Jahresrückblick.'],
+  ['report', 'Bericht für den Arzttermin', 'Zyklen, Blutungsstärke und Beschwerden als PDF. Zeitraum und Inhalt wählst du, erstellt wird es auf deinem Gerät.'],
+  ['moon', 'Schlaf', 'Schlafen gehen und Aufgewacht per Tipp, Schlafziel, Schlafdefizit, Rhythmus und Schlaf je Zyklusphase. Dazu Schlaftabletten: wie oft, wann und mit welcher Wirkung.'],
+  ['bell', 'Mitteilungen', 'Echte Mitteilungen aufs iPhone: Periode kommt, Nachfrage bei vergessener Periode, „Was dich erwartet“, Tracken, Schlaf. Jede einzeln schaltbar, auf Wunsch mit diskreten Texten. Ein Weck-Dienst erfährt dafür nur Uhrzeiten.'],
+  ['remind', 'Erinnerungen im Kalender', 'Termine mit Erinnerung im iPhone-Kalender: nächste Periode, fruchtbare Tage, Pille und Tracken, ganz ohne Dienst.'],
+  ['palette', 'Aussehen', 'Rosé, Lavendel, Salbei, Pfirsich oder Ozean, hell, dunkel oder automatisch. Liquid Glass lässt sich abschalten.'],
+  ['save', 'Backup und Import', 'Alle Daten als Datei sichern (z. B. in iCloud Drive) und wiederherstellen. Daten aus Clue übernehmen.'],
+  ['lock', 'Privat', 'Kein Konto, keine Cloud, keine Werbung. Alles bleibt auf diesem iPhone.'],
 ];
