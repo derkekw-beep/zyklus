@@ -728,10 +728,11 @@ details.opening > :not(summary) { animation: fade .25s ease; }
 /* Themenwechsel: Farben gleiten kurz über statt zu springen */
 html.theme-fade, html.theme-fade *, html.theme-fade *::before, html.theme-fade *::after { transition: background-color .45s ease, color .45s ease, fill .45s ease, stroke .45s ease, box-shadow .45s ease !important; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after, ::backdrop { transition: none !important; animation: none !important; } }
-@media (max-width: 350px) {
+@media (max-width: 360px) {
   .stat-row b small { display: block; margin: 0; }
   .chip:not(.compact) { gap: 5px; padding: 7px 12px 7px 9px; }
-  .wheel-info { min-height: 126px; }
+  [data-sec="custom"] .chip { padding-left: 12px; }
+  .wheel-info { min-height: 130px; }
   .top h1 { font-size: 22px; }
   #top-back:not(:empty) + h1 { font-size: 20px; }
   .fact b { font-size: 16px; }

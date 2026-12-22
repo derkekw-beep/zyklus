@@ -1554,7 +1554,7 @@ function updateUndo() { $('#tr-undo').disabled = !tr.draft || sameEntry(tr.draft
 function leaveField() { if ($('#tr-body').contains(document.activeElement)) document.activeElement.blur(); }
 function undoDay() {
   leaveField();
-  const n = tr.n, lost = clone(tr.draft);
+  const n = tr.n, lost = clone(tr.draft), had = tr.base.e.pill;
   tr.draft = clone(tr.base.e);
   state.settings.pillName = tr.base.pillName;
   tr.dirty = true;
@@ -1566,7 +1566,11 @@ function undoDay() {
   toast('Der Tag ist wieder wie vorher', { action: 'Doch behalten', run: () => {
     if (tr.n === n) { tr.draft = lost; tr.dirty = true; flushDraft(); renderTracker(); return; }
     // inzwischen geschlossen oder ein anderer Tag offen
-    if (!lost.pill) lost.pill = entry(n).pill; // beim Schließen nachgetragene Tablette behalten
+    const now = entry(n).pill;
+    if (now && !had) { // beim Schließen nachgetragene Tablette behalten
+      if (!lost.pill) lost.pill = now;
+      else if (lost.pill.at === null) lost.pill.at = now.at;
+    }
     putEntry(n, lost);
     commit();
     if (tr.n !== null) rerenderQuick(); // „Wie am Vortag“
@@ -2769,8 +2773,10 @@ addEventListener('storage', ev => {
   // Noch nicht Gespeichertes steht im Entwurf und bleibt. Der offene Tag wird nur neu geladen, wenn er sich dort geändert hat.
   const reload = tr.n !== null && !tr.dirty && !sameEntry(entry(tr.n), tr.draft);
   if (reload) loadDay(tr.n);
+  else if (tr.n !== null) tr.base.pillName = state.settings.pillName;
   refresh();
   if (reload) renderTracker();
+  else if (tr.n !== null) rerenderQuick(); // „Wie gestern“
 });
 function tick() {
   checkNewDay();
