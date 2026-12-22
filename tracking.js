@@ -230,24 +230,16 @@ export function copyPreview(draft, from, skip = []) {
 
 // Einträge durchsuchen: Notizen, eigene Tags und die Namen der gewählten Optionen. Neueste zuerst.
 // Groß/klein, Umlaute und ß sind egal: „arzt“ findet auch „Ärztin“, „heisshunger“ auch „Heißhunger“.
-// Alle Ersetzungen sind gleich lang, damit der Ausschnitt aus der Notiz stimmt.
-export const fold = s => String(s).toLowerCase().replace(/ä/g, 'a').replace(/ö/g, 'o').replace(/ü/g, 'u').replace(/ß/g, 's');
-// Findet needle in text; liefert [Anfang, Ende] im Originaltext oder null. „ss“ und „ß“ zählen als gleich.
+export const fold = s => String(s).toLowerCase().replace(/ä/g, 'a').replace(/ö/g, 'o').replace(/ü/g, 'u').replace(/ß/g, 'ss');
+// Findet needle in text; liefert [Anfang, Ende] im Originaltext oder null.
 export function findText(text, needle) {
-  const map = []; // Stelle im vereinfachten Text -> Stelle im Original
+  const map = []; // Stelle im vereinfachten Text -> Stelle im Original („ß“ wird dort zu zwei Zeichen)
   let flat = '';
-  const src = fold(text);
-  for (let i = 0; i < src.length; i++) {
-    if (src[i] === 's' && flat.endsWith('s')) continue; // doppeltes s nur einmal
-    flat += src[i];
-    map.push(i);
-  }
-  const n = fold(needle).replace(/ss+/g, 's');
-  if (!n) return null;
-  const i = flat.indexOf(n);
-  if (i < 0) return null;
-  const last = i + n.length;
-  return [map[i], last < map.length ? map[last] : src.length];
+  const src = String(text);
+  for (let i = 0; i < src.length; i++) for (const c of fold(src[i])) { flat += c; map.push(i); }
+  const n = fold(needle);
+  const i = n ? flat.indexOf(n) : -1;
+  return i < 0 ? null : [map[i], map[i + n.length - 1] + 1];
 }
 const hits = (text, needle) => findText(text, needle) !== null;
 // Ergebnis: [{ iso, note: { pre, hit, post } | null, tags: [{ cat, id }] }]

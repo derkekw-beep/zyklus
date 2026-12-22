@@ -121,14 +121,23 @@ export function typicalText(phases, L) {
   return `meist ca. ${before} ${before === 1 ? 'Tag' : 'Tage'} vor der Periode`;
 }
 
+// Lage im Zyklus als { when, spread }. phases: Einträge mit bekannter Stelle, total: alle. Liegt die Mehrzahl außerhalb
+// (Periode überfällig oder nicht eingetragen), wäre „meist“ falsch. „meist“ braucht drei Einträge, „verteilt“ fünf.
+export function placement(phases, total, L) {
+  if (phases.length < 3 || phases.length * 2 < total) return { when: '', spread: false };
+  const when = typicalText(phases, L);
+  return { when, spread: !when && phases.length >= 5 };
+}
+
 const splitKey = key => { const i = key.indexOf(':'); return { cat: key.slice(0, i), id: key.slice(i + 1) }; };
 
 // ---------------------------------------------------------------------------------------------
 // Zyklus auf einen Blick: Wann im Zyklus trägst du was ein? Jede Zeile ist eine Beschwerde oder Stimmung,
 // jede Spalte ein Zyklustag (alle Zyklen auf die übliche Länge umgerechnet, damit lange und kurze
-// Zyklen zusammenpassen). Zyklen mit vermutlich vergessener Periode und überfällige Tage zählen nicht.
+// Zyklen zusammenpassen). Tage in Zyklen mit vermutlich vergessener Periode, überfällige Tage und Einträge ganz
+// ohne Periode haben keine Stelle im Zyklus: Sie zählen in total mit, aber in keiner Spalte.
 // opt.cat: nur diese Kategorie – dann mit allen ihren Optionen, auch den „alles normal“-Angaben.
-// Ergebnis: { len, cats: [Kategorien mit Einträgen], rows: [{ cat, id, total, max, when, cells: [Anzahl je Zyklustag] }] }
+// Ergebnis: { len, cats: [Kategorien mit Einträgen], rows: [{ cat, id, total, placed, max, when, spread, cells: [Anzahl je Zyklustag] }] }
 // ---------------------------------------------------------------------------------------------
 export function heatmap(data, a, today, opt = {}) {
   const { rows = 8, cat = null } = opt;
@@ -136,14 +145,11 @@ export function heatmap(data, a, today, opt = {}) {
   const L = a.cycleLen;
   const res = { len: L, cats: [], rows: [] };
   const cats = new Set();
-  if (!a.hasData) return res;
   const acc = new Map();
   for (const [iso, e] of Object.entries((data && data.days) || {})) {
     const n = toNum(iso);
-    if (n > today) continue;
+    if (n > today || !e) continue;
     const f = cyclePhase(n, a.periods, a.cycleLen, a.cycles);
-    if (f === null) continue;
-    const b = Math.min(L - 1, Math.floor(f * L));
     for (const c of Object.keys(e.tags || {})) cats.add(c);
     if ((e.custom || []).length) cats.add('custom');
     const keys = !cat ? keysOf(e)
@@ -152,9 +158,10 @@ export function heatmap(data, a, today, opt = {}) {
     for (const key of keys) {
       let r = acc.get(key);
       if (!r) acc.set(key, (r = { total: 0, phases: [], cells: new Array(L).fill(0) }));
-      r.cells[b]++;
-      r.phases.push(f);
       r.total++;
+      if (f === null) continue; // zählt mit, hat aber keine Stelle im Zyklus
+      r.cells[Math.min(L - 1, Math.floor(f * L))]++;
+      r.phases.push(f);
     }
   }
   res.cats = [...cats];
@@ -162,7 +169,7 @@ export function heatmap(data, a, today, opt = {}) {
     .filter(([, r]) => r.total >= minCount)
     .sort((x, y) => y[1].total - x[1].total || (x[0] < y[0] ? -1 : 1))
     .slice(0, rows)
-    .map(([key, r]) => ({ ...splitKey(key), total: r.total, max: Math.max(...r.cells), when: typicalText(r.phases, L), cells: r.cells }));
+    .map(([key, r]) => ({ ...splitKey(key), total: r.total, placed: r.phases.length, max: Math.max(...r.cells), ...placement(r.phases, r.total, L), cells: r.cells }));
   return res;
 }
 

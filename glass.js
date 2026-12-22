@@ -65,6 +65,7 @@ export function dragTabs(pick) {
   pill.addEventListener('pointerdown', ev => { if (ev.button > 0 || id !== null) return; id = ev.pointerId; x0 = ev.clientX; });
   pill.addEventListener('pointermove', ev => {
     if (ev.pointerId !== id) return;
+    if (ev.pointerType === 'mouse' && !ev.buttons) return end(ev, false); // außerhalb losgelassen
     if (!on) {
       if (Math.abs(ev.clientX - x0) < 8) return;
       on = true;

@@ -21,8 +21,10 @@ export const NOTES = [
       'Hell, dunkel oder automatisch, dazu frei sortierbare Kategorien. „Mehr“ ist jetzt übersichtlich gegliedert',
       'Behoben: Kalender und Rad zeigen fruchtbare Tage vergangener Zyklen jetzt gleich',
       'Behoben: „Wie gestern“ übernimmt keine Schlafqualität, kein Sexleben und keine Pille mehr',
-      'Behoben: Die Seite lässt sich auch über dem Rad scrollen, und beim Drehen springt nichts mehr',
+      'Behoben: Die Seite lässt sich auch über der Mitte des Rads scrollen, und beim Drehen springt nichts mehr',
       'Behoben: Wischen in der Suche blättert nicht mehr den Monat um, und „Heisshunger“ findet auch „Heißhunger“',
+      'Behoben: Blieb das Tracken über Nacht offen, landeten neue Einträge auf dem Vortag, und eine abgehakte Schlaftablette konnte verloren gehen',
+      'Behoben: Ein altes Backup schaltet deine Mitteilungen nicht mehr aus',
     ],
   },
   {

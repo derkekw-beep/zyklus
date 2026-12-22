@@ -2,19 +2,19 @@
 // Entsteht komplett auf dem Gerät (pdf.js). Ohne DOM, in Node testbar.
 import * as C from './cycle.js';
 import { CAT, OPT } from './tracking.js';
-import { typicalText } from './insights.js';
-import { createPdf, wrap, A4 } from './pdf.js';
+import { placement } from './insights.js';
+import { createPdf, pdfText, wrap, A4 } from './pdf.js';
 
 // Auswählbare Teile: Schlüssel, Titel, Erklärung, an/aus als Vorgabe
 export const PARTS = [
-  ['body', 'Beschwerden', 'Schmerzen, PMS, Schmierblutung, Verdauung, Haut, Ausfluss, Energie', true],
+  ['body', 'Beschwerden', 'Schmerzen, PMS, Schmierblutung, Verdauung, Haut, Haare, Ausfluss, Energie', true],
   ['mood', 'Stimmung', 'Gefühle und Geist', true],
   ['tags', 'Meine Tags', 'eigene Tags wie „Sport“', false],
-  ['sleep', 'Schlaf', 'Dauer und Schlaftabletten', false],
+  ['sleep', 'Schlaf', 'Dauer, Schlafqualität und Schlaftabletten', false],
   ['sex', 'Sexleben und Pille', 'bleibt draußen, wenn du es nicht einschaltest', false],
   ['notes', 'Notizen', 'deine Notizen im Wortlaut', false],
 ];
-const GROUPS = { body: ['pain', 'pms', 'spot', 'digest', 'energy', 'discharge', 'skin', 'hair', 'sleepq'], mood: ['feel', 'mind'], sex: ['sex', 'bc'] };
+const GROUPS = { body: ['pain', 'pms', 'spot', 'digest', 'energy', 'discharge', 'skin', 'hair'], mood: ['feel', 'mind'], sleep: ['sleepq'], sex: ['sex', 'bc'] };
 const NORMAL = new Set(['pain:frei', 'digest:gut', 'discharge:keinen', 'energy:ok', 'skin:ok', 'skin:gut', 'hair:normal', 'hair:gut']);
 const FLOW = { leicht: 1, mittel: 2, stark: 3, sehrstark: 4 };
 
@@ -70,13 +70,13 @@ export function reportData(data, a, today, months, parts) {
         add(`${cat}:${id}`, cat === 'pms' || cat === 'pain' || cat === 'feel' || cat === 'mind' || cat === 'digest' || cat === 'sleepq' || cat === 'hair' ? l : `${CAT[cat].name}: ${l}`);
       }
     }
-    if (parts.tags) for (const t of e.custom) add(`custom:${t}`, t);
+    if (parts.tags) for (const t of e.custom) add(`custom:${t}`, pdfText(t).trim() || '(nur Symbol)');
     if (e.sleep) { sleepSum += e.sleep; nights++; }
     if (e.pill) pills++;
     if (parts.notes && e.note.trim()) notes.push({ n, text: e.note.trim() });
   }
   const symptoms = [...count.values()].sort((x, y) => y.n - x.n || (x.label < y.label ? -1 : 1))
-    .map(r => ({ label: r.label, n: r.n, cycles: r.cycles.size, when: typicalText(r.phases, a.cycleLen) }));
+    .map(r => ({ label: r.label, n: r.n, cycles: r.cycles.size, ...placement(r.phases, r.n, a.cycleLen) }));
   notes.sort((x, y) => x.n - y.n);
   // alle Zyklen, die in den Zeitraum hineinreichen – auch der, der schon davor begonnen hat
   const touched = a.periods.filter((p, i) => p.start <= today && (i + 1 >= a.periods.length || a.periods[i + 1].start > from)).length;
@@ -85,7 +85,7 @@ export function reportData(data, a, today, months, parts) {
     from, to: today, cycles, tracked,
     avgCycle: mean(lens), shortest: lens.length ? Math.min(...lens) : null, longest: lens.length ? Math.max(...lens) : null, counted: lens.length,
     avgPeriod: mean(plens), lastStart: a.hasData ? a.last.start : null,
-    symptoms, notes, sleep: nights ? { avg: Math.round(sleepSum / nights), nights, pills } : null,
+    symptoms, notes, sleep: nights || pills ? { avg: nights ? Math.round(sleepSum / nights) : null, nights, pills } : null,
   };
 }
 
@@ -112,8 +112,8 @@ export function buildReport(data, a, today, { months = 6, parts = {}, name = '' 
   const facts = [
     ['Zykluslänge im Schnitt', r.avgCycle ? `${dec(r.avgCycle)} Tage` : '–', r.counted ? `aus ${r.counted} ${r.counted === 1 ? 'Zyklus' : 'Zyklen'}` : 'noch kein ganzer Zyklus'],
     ['Kürzester / längster', r.shortest ? `${r.shortest} / ${r.longest} Tage` : '–', ''],
-    ['Periodendauer im Schnitt', r.avgPeriod ? `${dec(r.avgPeriod)} Tage` : '–', ''],
-    ['Letzte Periode begann', r.lastStart !== null ? dmy(r.lastStart) : '–', r.lastStart !== null ? `vor ${days(today - r.lastStart)}`.replace('Tage', 'Tagen') : ''],
+    ['Periodendauer im Schnitt', r.avgPeriod ? `${dec(r.avgPeriod)} ${r.avgPeriod === 1 ? 'Tag' : 'Tage'}` : '–', ''],
+    ['Letzte Periode begann', r.lastStart !== null ? dmy(r.lastStart) : '–', r.lastStart === null ? '' : r.lastStart === today ? 'heute' : `vor ${days(today - r.lastStart)}`.replace('Tage', 'Tagen')],
   ];
   const cw = (R - L) / 4;
   facts.forEach(([label, value, sub], i) => {
@@ -156,7 +156,7 @@ export function buildReport(data, a, today, { months = 6, parts = {}, name = '' 
   } else { pdf.text(L, y, 'In diesem Zeitraum ist keine Periode eingetragen.', { size: 10, color: MUTED }); y += 16; }
 
   // Beschwerden
-  if (parts.body || parts.mood || parts.tags || parts.sex) {
+  if (parts.body || parts.mood || parts.tags || parts.sex || (parts.sleep && r.symptoms.length)) {
     heading('Beschwerden und Beobachtungen');
     const shead = () => {
       pdf.text(L, y, 'Eintrag', { size: 8.5, color: MUTED });
@@ -174,7 +174,7 @@ export function buildReport(data, a, today, { months = 6, parts = {}, name = '' 
         pdf.text(L, y, wrap(s.label, 10, 200)[0], { size: 10 });
         pdf.text(L + 226, y, String(s.n), { size: 10, bold: true, align: 'right' });
         pdf.text(L + 244, y, s.cycles ? `${s.cycles} von ${r.touched}` : '–', { size: 10 });
-        pdf.text(L + 318, y, s.when || 'verteilt', { size: 10, color: s.when ? INK : MUTED });
+        pdf.text(L + 318, y, s.when || (s.spread ? 'verteilt' : '–'), { size: 10, color: s.when ? INK : MUTED });
         y += 15.5;
       }
       if (r.symptoms.length > 24) { pdf.text(L, y, `und ${r.symptoms.length - 24} weitere, seltener eingetragen`, { size: 9, color: MUTED }); y += 14; }
@@ -182,7 +182,7 @@ export function buildReport(data, a, today, { months = 6, parts = {}, name = '' 
   }
   if (parts.sleep) {
     heading('Schlaf');
-    pdf.text(L, y, r.sleep ? `Im Schnitt ${hm(r.sleep.avg)} (${r.sleep.nights} Nächte), Schlaftablette in ${r.sleep.pills} ${r.sleep.pills === 1 ? 'Nacht' : 'Nächten'}.` : 'Kein Schlaf eingetragen.', { size: 10 });
+    pdf.text(L, y, r.sleep ? `${r.sleep.nights ? `Im Schnitt ${hm(r.sleep.avg)} (${r.sleep.nights} ${r.sleep.nights === 1 ? 'Nacht' : 'Nächte'})` : 'Keine Dauer eingetragen'}, Schlaftablette in ${r.sleep.pills} ${r.sleep.pills === 1 ? 'Nacht' : 'Nächten'}.` : 'Kein Schlaf eingetragen.', { size: 10 });
     y += 16;
   }
   if (parts.notes) {

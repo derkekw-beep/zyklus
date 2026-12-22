@@ -241,11 +241,18 @@ let today = C.todayNum();
 let A = C.analyze(state, today);
 const ui = {
   tab: 'home', y: yearOf(today), m: monthOf(today), mark: false, statsTab: 'cycle', page: null, folds: new Set(),
-  wheelDay: null, calSel: null, calView: 'month', lens: null, patCat: null, allCycles: false, searchQ: '', reviewYear: yearOf(today), forceSleep: false,
+  wheelDay: null, calSel: null, calView: 'month', lens: null, patCat: null, allCycles: false, searchQ: '', reviewYear: yearOf(today), forceSleep: 0,
 };
 
 function refresh() {
+  const before = today;
   today = C.todayNum();
+  if (today !== before) {
+    // Neuer Tag: Was auf dem bisherigen „Heute“ stand, wandert mit – sonst landet der nächste Tipp auf gestern
+    const follow = ui.tab !== 'cal' || (!ui.mark && (ui.calSel === null || ui.calSel === before)); // ein selbst gewählter Tag bleibt stehen
+    if (ui.calSel === before) ui.calSel = null;
+    if (follow && ui.y === yearOf(before) && ui.m === monthOf(before)) { ui.y = yearOf(today); ui.m = monthOf(today); }
+  }
   A = C.analyze(state, today);
   // Neuzeichnen ersetzt die Knöpfe – wer mit Tastatur oder VoiceOver bedient, soll seine Stelle nicht verlieren
   const key = focusKey(document.activeElement);
@@ -256,7 +263,7 @@ function refresh() {
 function focusKey(el) {
   if (!el || el === document.body || !el.closest || !el.closest('main')) return '';
   if (el.id) return `#${CSS.escape(el.id)}`;
-  for (const k of ['q', 'qtag', 'flow', 'day', 'act', 'tab']) if (el.dataset[k] !== undefined) return `main [data-${k}="${CSS.escape(el.dataset[k])}"]`;
+  for (const k of ['q', 'qtag', 'flow', 'day', 'act', 'tab']) if (el.dataset[k] !== undefined) return `${VIEWS[ui.tab]} [data-${k}="${CSS.escape(el.dataset[k])}"]`;
   return '';
 }
 // Datumswechsel um Mitternacht bei offener App: sofort nachziehen, damit nichts auf dem Vortag landet
@@ -270,12 +277,13 @@ function change(ns, fn, msg, more = {}) {
   const before = ns.map(n => { const iso = C.toIso(n); return [iso, state.days[iso] ? clone(state.days[iso]) : null]; });
   fn();
   if (!commit()) return false; // Fehlermeldung kam schon
-  if (msg) toast(msg, { action: 'Rückgängig', run: () => { restoreDays(before); toast('Rückgängig gemacht'); }, ...more });
+  if (msg) toast(msg, { action: 'Rückgängig', run: () => { if (restoreDays(before)) toast('Rückgängig gemacht'); }, ...more });
+  else if (toastRun) hideToast(); // ein älteres „Rückgängig“ würde diese Änderung mit verwerfen
   return true;
 }
 function restoreDays(before) {
   for (const [iso, e] of before) { if (e) state.days[iso] = e; else delete state.days[iso]; }
-  commit();
+  return commit();
 }
 
 // ---------------------------------------------------------------------------
@@ -334,6 +342,7 @@ let askResolve = null;
 function ask({ title, text = '', buttons }) {
   if (askResolve) endAsk(null);
   const dlg = $('#ask');
+  if (dlg.contains($('#toast'))) document.body.append($('#toast'));
   dlg.innerHTML = `<div class="ask-in"><h2 id="ask-title">${esc(title)}</h2>${text ? `<p class="ask-text">${esc(text)}</p>` : ''}
     <div class="ask-btns">${buttons.map(([k, label, kind]) => `<button class="btn wide ${kind || ''}" data-ask="${k}">${esc(label)}</button>`).join('')}<button class="btn wide ghost" data-ask="">Abbrechen</button></div></div>`;
   dlg.showModal();
@@ -395,6 +404,7 @@ function renderTop() {
 
 function switchTab(tab, page = null) {
   if (tab !== 'home') ui.wheelDay = null; // zurück auf „Heute“ zeigt wieder heute
+  if (tab !== 'cal') ui.mark = false; // sonst trägt der nächste Tipp im Kalender unbemerkt eine Periode ein
   const changed = tab !== ui.tab || page !== ui.page;
   ui.tab = tab;
   ui.page = tab === 'settings' ? page : null;
@@ -436,14 +446,18 @@ function dayPhase(n) {
   if (!state.settings.showFertile && (phase === 'fruchtbar' || phase === 'eisprung-tag')) phase = n < cyc.win.ov ? 'follikel' : 'luteal';
   return { cyc, info, phase };
 }
+// Tag in der laufenden Periode, an dem nichts eingetragen ist: nicht als Tatsache hinstellen
+const periodGap = (p, n) => p.phase === 'periode' && p.cyc.kind === 'current' && n < today && n > A.last.end && !C.isPeriodDay(state.days[C.toIso(n)]);
 const skyOf = phase => ({ 'eisprung-tag': 'fruchtbar', unklar: '' }[phase] ?? phase);
 const phaseDot = phase => (skyOf(phase) ? `<i class="dot ph-${skyOf(phase)}" aria-hidden="true"></i>` : '');
 
 // --- Tageskarte: auf „Heute“ (für den Tag am Rad) und im Kalender (für den angetippten Tag) --------
 // Ein Tipp trägt ein und speichert sofort, ein zweiter nimmt es wieder heraus.
-function quickPicks() {
+// Der Tag selbst zählt bei den häufigsten Einträgen nicht mit, sonst würde sich die Reihe unter dem Finger umsortieren.
+const daysBut = n => ({ ...state.days, [C.toIso(n)]: null });
+function quickPicks(n) {
   const hidden = state.settings.hiddenCats;
-  const out = favorites(state.days, C.toIso(today - FAV_DAYS), { skip: hidden, max: 8 }).map(f => [f.cat, f.id]);
+  const out = favorites(daysBut(n), C.toIso(today - FAV_DAYS), { skip: hidden, max: 8 }).map(f => [f.cat, f.id]);
   for (const [cat, id] of STARTERS) if (out.length < 6 && !hidden.includes(cat) && !out.some(x => x[0] === cat && x[1] === id)) out.push([cat, id]);
   return out;
 }
@@ -461,12 +475,12 @@ function dayCard(n, where) {
   const e = state.days[C.toIso(n)] || null;
   const home = where === 'home';
   const title = n === today ? (home ? 'Wie geht’s dir heute?' : `Heute, ${fTitle(n)}`) : cap(fLong(n));
-  const sub = !(home && n === today) && p ? `<p class="day-sub">${phaseDot(p.phase)}Zyklustag ${p.info.day}${PHASE_NAME[p.phase] ? `, ${PHASE_NAME[p.phase]}` : ''}</p>` : '';
+  const sub = !(home && n === today) && p ? `<p class="day-sub">${phaseDot(p.phase)}Zyklustag ${p.info.day}${PHASE_NAME[p.phase] && !periodGap(p, n) ? `, ${PHASE_NAME[p.phase]}` : ''}</p>` : '';
   const cur = e && C.isPeriodDay(e) ? e.tags.period[0] : null;
   const skip = new Set(cur ? [`period:${cur}`] : []);
   let picks = '';
   if (state.settings.show.quick) {
-    picks = quickPicks().map(([cat, id]) => {
+    picks = quickPicks(n).map(([cat, id]) => {
       const t = tagInfo(cat, id);
       if (!t) return '';
       const on = !!e && (cat === 'custom' ? e.custom.includes(id) : (e.tags[cat] || []).includes(id));
@@ -504,7 +518,7 @@ function expectAt(n) {
 }
 function futureCard(n, p) {
   const ex = expectAt(n);
-  const what = !p ? 'So weit reicht die Vorhersage nicht.' : PHASE_HELP[p.phase] || '';
+  const what = !A.hasData ? 'Sobald eine Periode eingetragen ist, steht hier die Vorhersage.' : !p ? 'So weit reicht die Vorhersage nicht.' : PHASE_HELP[p.phase] || '';
   return `<div class="card day-card future">
     <div class="card-head"><div><h3>${esc(cap(fLong(n)))}</h3>${p ? `<p class="day-sub">${phaseDot(p.phase)}Zyklustag ${p.info.day}${PHASE_NAME[p.phase] ? `, ${PHASE_NAME[p.phase]}` : ''}</p>` : ''}</div><span class="when">${inDays(n)}</span></div>
     ${what ? `<p class="muted">${what}</p>` : ''}
@@ -591,11 +605,13 @@ function wheelInfo(p, sel) {
   if (sel === today) {
     const st = homeStatus();
     const chip = PHASE_NAME[phase] && !A.overdue && phase !== 'periode' ? `<p class="phase-chip">${phaseDot(phase)}${PHASE_NAME[phase]}</p>` : '';
-    return `${chip}<h2 class="status">${esc(st.head)}</h2>${st.sub ? `<p class="status-sub">${esc(st.sub)}</p>` : ''}`;
+    // ohne die Karte „Was als Nächstes kommt“ stehen die nächsten fruchtbaren Tage hier
+    const fert = state.settings.show.week ? null : upcoming(20).find(u => u.kind === 'fruchtbar');
+    return `${chip}<h2 class="status">${esc(st.head)}</h2>${st.sub ? `<p class="status-sub">${esc(st.sub)}</p>` : ''}${fert ? `<p class="status-sub">Fruchtbare Tage ${fRange(fert.from, fert.to)}</p>` : ''}`;
   }
   const e = state.days[C.toIso(sel)];
   let head = PHASE_NAME[phase] || `Zyklustag ${info.day}`;
-  if (phase === 'periode') head = info.predicted && !C.isPeriodDay(e) ? 'Periode erwartet' : `Periode, Tag ${sel - cyc.pStart + 1}`;
+  if (phase === 'periode') head = periodGap(p, sel) ? 'Periode nicht eingetragen' : info.predicted && !C.isPeriodDay(e) ? 'Periode erwartet' : `Periode, Tag ${sel - cyc.pStart + 1}`;
   let sub = '';
   if (phase === 'unklar') sub = 'In diesem Zyklus fehlt vermutlich ein Periodeneintrag.';
   else if (cyc.kind !== 'past' && phase !== 'periode' && sel >= today) sub = `noch ${plural(info.daysLeft, 'Tag', 'Tage')} bis zur Periode`;
@@ -629,9 +645,9 @@ function renderWheel(animate = false) {
   setSky(skyOf(phase));
   const moved = sel !== today;
   const center = $('#wheel-center');
-  center.innerHTML = `<span class="dc-small">${moved ? esc(fShort(sel)) : 'Zyklustag'}</span><span class="dc-num">${info.day}</span>${moved ? '<span class="dc-back">Zu heute</span>' : `<span class="dc-small">von ${cyc.kind === 'past' ? '' : 'ca. '}${cyc.len}</span>`}`;
+  center.innerHTML = `<span class="dc-small">${moved ? esc(fShort(sel)) : 'Zyklustag'}</span><span class="dc-num">${info.day}</span>${moved ? '<span class="dc-back">Zu heute</span>' : `<span class="dc-small">von ca. ${A.cycleLen}</span>`}`;
   center.setAttribute('aria-label', moved ? 'Zurück zu heute' : `Zyklustag ${info.day}, heute eintragen`);
-  host.setAttribute('aria-valuetext', `${fLong(sel)}, Zyklustag ${info.day}${PHASE_NAME[phase] ? `, ${PHASE_NAME[phase]}` : ''}`);
+  host.setAttribute('aria-valuetext', `${fLong(sel)}, Zyklustag ${info.day}${PHASE_NAME[phase] ? `, ${periodGap(p, sel) ? 'Periode nicht eingetragen' : PHASE_NAME[phase]}` : ''}`);
   host.setAttribute('aria-valuenow', String(sel - today));
   host.setAttribute('aria-valuemin', String(b.min - today));
   host.setAttribute('aria-valuemax', String(b.max - today));
@@ -665,16 +681,20 @@ function homeStatus() {
   return { head: `Periode in ${a.daysUntil} Tagen`, sub: `voraussichtlich ${fShort(a.base)}${spreadTxt}` };
 }
 
+// Über die Mitteilung „Zeit fürs Bett“ geöffnet: gilt für den Abend, nicht noch am nächsten Morgen
+const bedtimeOpen = () => Date.now() - ui.forceSleep < 3 * 3600e3;
 // Schlaf-Karte. running: Timer läuft · evening: 19–4 Uhr · morning: 4–13 Uhr ohne Schlaf-Eintrag
 function sleepMode() {
   if (state.meta.sleepStart) return 'running';
   const h = new Date().getHours();
-  if (h >= 19 || h < 4 || ui.forceSleep) return 'evening'; // forceSleep: über die Mitteilung „Zeit fürs Bett“ geöffnet
+  if (h >= 19 || h < 4 || bedtimeOpen()) return 'evening';
   const e = state.days[C.toIso(today)];
   if (h < 13 && !(e && (e.sleep || e.bed !== null || e.wake !== null))) return 'morning';
   return 'none';
 }
-const sleepElapsed = () => Math.max(0, Math.round((Date.now() - state.meta.sleepStart) / 60000));
+// ganze Uhr-Minuten, passend zu den angezeigten Uhrzeiten
+const clockMins = (from, to) => Math.max(0, Math.floor(to / 60000) - Math.floor(from / 60000));
+const sleepElapsed = () => clockMins(state.meta.sleepStart, Date.now());
 function sleepCard() {
   const m = state.meta;
   const mode = sleepMode();
@@ -747,13 +767,13 @@ function notice() {
   const later = act => `<button class="link quiet" data-act="${act}">Später</button>`;
   if (!state.meta.guideSeen) return box('book', 'Kurzanleitung', 'In einer Minute erklärt, was die App kann.', '<button class="btn small primary" data-act="guide-open">Ansehen</button>', later('guide-later'));
   if (state.meta.seenVersion !== APP_VERSION) return box('spark', `Neu in Version ${esc(APP_VERSION)}`, esc(NOTES[0].teaser || NOTES[0].items[0]), '<button class="btn small primary" data-act="news-all">Ansehen</button>', '<button class="link quiet" data-act="news-ok">Schließen</button>');
-  if (icsOutdated()) return box('remind', 'Neue Vorhersage', `Die Erinnerung für ${esc(fShort(A.nextStart))} ist noch nicht in deinem Kalender.`, '<button class="btn small primary" data-act="ics-export-next">Übernehmen</button>');
   const nDays = Object.keys(state.days).length;
   const dayOf = iso => (iso ? C.todayNum(new Date(iso)) : null);
   const lb = dayOf(state.meta.lastBackup), snooze = dayOf(state.meta.backupLater);
   if (nDays >= 5 && (lb === null || today - lb > 30) && (snooze === null || today - snooze >= 7)) {
     return box('save', 'Zeit für ein Backup', 'Deine Einträge liegen nur auf diesem Gerät.', '<button class="btn small primary" data-act="export">Speichern</button>', later('backup-later'));
   }
+  if (icsOutdated()) return box('remind', 'Neue Vorhersage', `Die Erinnerung für ${esc(fShort(A.nextStart))} ist noch nicht in deinem Kalender.`, '<button class="btn small primary" data-act="ics-export-next">Übernehmen</button>');
   return '';
 }
 
@@ -835,10 +855,11 @@ function renderHome() {
   if (state.meta.seenVersion !== APP_VERSION && !Object.keys(state.days).length) { state.meta.seenVersion = APP_VERSION; save(); }
 
   lastSleepMode = sleepMode();
-  const sleep = state.settings.show.sleep || state.meta.sleepStart || ui.forceSleep ? sleepCard() : ''; // ein laufender Timer bleibt immer sichtbar
+  const sleep = state.settings.show.sleep || state.meta.sleepStart || bedtimeOpen() ? sleepCard() : ''; // ein laufender Timer bleibt immer sichtbar
   if (!A.hasData) {
     out.push(`<p class="date-line">${esc(cap(fLong(today)))}</p>`, welcomeCard(), notice());
-    if (Object.keys(state.days).length) out.push(dayCard(today, 'home'), sleep);
+    if (Object.keys(state.days).length) out.push(dayCard(today, 'home'));
+    if (Object.keys(state.days).length || lastSleepMode === 'running' || lastSleepMode === 'evening') out.push(sleep);
   } else {
     out.push(`<p class="date-line">${esc(cap(fLong(today)))}</p>
       <div class="hero">
@@ -897,8 +918,10 @@ function dayLabel(n, cls, e) {
 // Hervorheben: einen Eintrag auswählen und sehen, an welchen Tagen er vorkam – im Monat und im Jahr
 function lensRow() {
   const opts = favorites(state.days, '0000-00-00', { min: 2, max: 14 });
-  if (!opts.length) { ui.lens = null; return ''; }
   if (ui.lens && !tagInfo(ui.lens.cat, ui.lens.id)) ui.lens = null;
+  // Die aktive Auswahl bleibt in der Reihe, auch wenn sie inzwischen zu selten ist – sonst ließe sie sich nicht mehr abwählen
+  if (ui.lens && !opts.some(o => o.cat === ui.lens.cat && o.id === ui.lens.id)) opts.push(ui.lens);
+  if (!opts.length) return '';
   const chips = opts.map(o => {
     const t = tagInfo(o.cat, o.id);
     const on = !!ui.lens && ui.lens.cat === o.cat && ui.lens.id === o.id;
@@ -1051,7 +1074,7 @@ function searchSheet() {
 }
 function searchResultsHtml() {
   const q = ui.searchQ.trim();
-  if (q.length < 2) return '<p class="hint">Durchsucht Notizen, eigene Tags und alles, was du eingetragen hast.</p>';
+  if (q.length < 2) return '<p class="hint">Durchsucht Notizen, eigene Tags und Symptome.</p>';
   const res = searchEntries(state.days, q, 40).filter(r => C.toNum(r.iso) <= today);
   if (!res.length) return `<p class="hint">Nichts gefunden für „${esc(q)}“.</p>`;
   const rows = res.map(r => {
@@ -1147,10 +1170,10 @@ function statsPatterns() {
   const cats = CATS.filter(c => heatCats().includes(c.id));
   if (ui.patCat && !cats.some(c => c.id === ui.patCat)) ui.patCat = null;
   const h = ui.patCat ? heatmap(state, A, today, { cat: ui.patCat, rows: 20 }) : heatmap(state, A, today, { rows: 10 });
-  if (!A.hasData || !cats.length) return emptyCard('chart', 'Noch keine Muster', 'Trag ein paar Zyklen lang ein, wie es dir geht. Dann siehst du hier, was wann im Zyklus auftritt.', '<button class="btn primary" data-act="track-today">Heute eintragen</button>');
+  if (!cats.length) return emptyCard('chart', 'Noch keine Muster', 'Trag ein paar Zyklen lang ein, wie es dir geht. Dann siehst du hier, was wann im Zyklus auftritt.', '<button class="btn primary" data-act="track-today">Heute eintragen</button>');
   const out = [];
   // Was klar an einer Stelle im Zyklus gehäuft vorkommt, als Satz
-  const found = all.rows.filter(r => r.when).slice(0, 4);
+  const found = all.rows.filter(r => r.when && r.placed >= 5).slice(0, 4);
   if (found.length) out.push(`<div class="card"><h3>Das fällt auf</h3><ul class="finds">${found.map(r => { const t = tagInfo(r.cat, r.id); return t ? `<li><span class="em" aria-hidden="true">${t.emoji}</span><p><b>${esc(t.label)}</b><br>${r.when}</p></li>` : ''; }).join('')}</ul></div>`);
   const L = h.len;
   const ov = Math.max(L - A.luteal, A.periodLen); // wie in der Vorhersage (0 = Zyklustag 1)
@@ -1164,20 +1187,21 @@ function statsPatterns() {
     const t = tagInfo(r.cat, r.id);
     if (!t) return '';
     const label = ui.patCat && r.cat !== 'custom' ? OPT[r.cat][r.id].label : t.label;
+    const when = r.when || (r.spread ? 'über den Zyklus verteilt' : '');
     const cells = r.cells.map((c, d) => `<i class="l${c ? Math.max(1, Math.ceil((c / r.max) * 4)) : 0}" data-tip="${esc(`${esc(label)}, Zyklustag ${d + 1}: <b>${c}×</b>`)}"></i>`).join('');
     return `<div class="heat-row tone-${t.tone}">
       <div class="heat-label"><span class="em" aria-hidden="true">${t.emoji}</span><b>${esc(label)}</b><small>${r.total}×</small></div>
-      <div class="heat-strip" role="img" aria-label="${esc(label)}: ${r.total}-mal eingetragen, ${r.when || 'über den Zyklus verteilt'}">${cells}</div>
-      <p class="heat-when">${r.when || 'über den Zyklus verteilt'}</p></div>`;
+      ${A.hasData ? `<div class="heat-strip" role="img" aria-label="${esc(label)}: ${r.total}-mal eingetragen${when ? `, ${when}` : ''}">${cells}</div>` : ''}
+      ${when ? `<p class="heat-when">${when}</p>` : ''}</div>`;
   }).join('');
   const chips = `<div class="lens-row filter"><button class="chip compact plain${ui.patCat ? '' : ' on'}" data-act="pat-cat" data-cat="" aria-pressed="${!ui.patCat}">Häufigste</button>${cats.map(c => `<button class="chip compact plain${ui.patCat === c.id ? ' on' : ''}" data-act="pat-cat" data-cat="${c.id}" aria-pressed="${ui.patCat === c.id}">${esc(c.name)}</button>`).join('')}</div>`;
-  out.push(`${chips}<div class="card heat-card" style="--n:${L}"><h3>Dein Zyklus auf einen Blick</h3>
-    <p class="muted">Jede Spalte ist ein Zyklustag. Je kräftiger, desto öfter eingetragen.</p>
+  out.push(`${chips}<div class="card heat-card" style="--n:${L}"><h3>${A.hasData ? 'Dein Zyklus auf einen Blick' : 'Deine Einträge'}</h3>
+    ${A.hasData ? `<p class="muted">Jede Spalte ist ein Zyklustag. Je kräftiger, desto öfter eingetragen.</p>
     <p class="readout" aria-live="polite">Tippe auf ein Feld für die Anzahl.</p>
     <div class="heat-strip band" aria-hidden="true">${band}</div>
-    <div class="heat-strip axis" aria-hidden="true">${axis}</div>
+    <div class="heat-strip axis" aria-hidden="true">${axis}</div>` : '<p class="muted">Wann im Zyklus etwas auftritt, siehst du, sobald eine Periode eingetragen ist.</p>'}
     ${rows || '<p class="muted">Dafür gibt es noch zu wenige Einträge.</p>'}
-    <div class="legend"><span><i class="lg lg-period"></i>Periode</span>${showF ? '<span><i class="lg lg-ovfill"></i>Fruchtbar (geschätzt)</span>' : ''}</div>
+    ${A.hasData ? `<div class="legend"><span><i class="lg lg-period"></i>Periode</span>${showF ? '<span><i class="lg lg-ovfill"></i>Fruchtbar (geschätzt)</span>' : ''}</div>` : ''}
   </div>`);
   return out.join('');
 }
@@ -1209,7 +1233,7 @@ function statsYear() {
     <p class="readout" aria-live="polite">Tage mit Einträgen je Monat</p></div>`);
   out.push(`<div class="card"><div class="facts two">
     ${fact('Perioden', r.periods, plural(r.periodDays, 'Periodentag', 'Periodentage'))}
-    ${fact('Zyklus im Schnitt', r.avgCycle ? plural(r.avgCycle, 'Tag', 'Tage') : '–', r.cycles ? `${r.shortest} bis ${r.longest} Tage` : 'ab zwei Perioden')}
+    ${fact('Zyklus im Schnitt', r.avgCycle ? plural(r.avgCycle, 'Tag', 'Tage') : '–', !r.cycles ? 'ab zwei Perioden' : r.shortest === r.longest ? `aus ${plural(r.cycles, 'Zyklus', 'Zyklen')}` : `${r.shortest} bis ${r.longest} Tage`)}
     ${fact('Schlaf im Schnitt', r.avgSleep ? fmtSleep(r.avgSleep) : '–', r.sleepNights ? `aus ${plural(r.sleepNights, 'Nacht', 'Nächten')}` : 'keine Einträge')}
     ${fact('Notizen', r.notes, r.notes === 1 ? 'Tag mit Notiz' : 'Tage mit Notiz')}</div></div>`);
   const top = r.top.map(t => { const c = chip(t); return c ? `<li>${c}<span class="ex-sub">${t.n}×</span></li>` : ''; }).join('');
@@ -1250,6 +1274,8 @@ function sleepChart(nights, goal) {
       <div class="chart-labels">${labels}</div></div>
     <div class="legend"><span><i class="lg bar-ok"></i>Ziel erreicht (ab ${fmtSleep(goal - 15)})</span><span><i class="lg bar-under"></i>darunter</span>${days.some(n => (byN.get(n) || {}).pill) ? '<span><i class="lg pill-mark"></i>Schlaftablette</span>' : ''}</div></div>`;
 }
+// Sind fruchtbare Tage ausgeblendet, zählen ihre Nächte zur Follikel- bzw. Lutealphase
+const nightPhase = n => { const p = C.phaseOf(n, A); return p === 'eisprung' && !state.settings.showFertile ? dayPhase(n).phase : p; };
 const phaseRows = (map, fmtVal) => PHASES.filter(([k]) => map[k]).map(([k, name, ph]) => statRow(`<i class="dot ph-${ph}" aria-hidden="true"></i>${name}`, fmtVal(map[k]), plural(map[k].n, 'Nacht', 'Nächte'))).join('');
 function pillCard(nights) {
   if (!nights.some(x => x.pill)) return '';
@@ -1266,7 +1292,7 @@ function pillCard(nights) {
   if (p.avgWith !== null && p.avgWithout !== null) body += statRow('Schlaf mit Tablette', fmtSleep(p.avgWith), `ohne: ${fmtSleep(p.avgWithout)}`);
   if (p.restedWith !== null && p.restedWithout !== null) body += statRow('Erholt aufgewacht mit Tablette', `${p.restedWith} %`, `ohne: ${p.restedWithout} %`);
   if (A.hasData) {
-    const rows = phaseRows(S.pillShareBy(nights, n => C.phaseOf(n, A)), v => `${v.share} %`);
+    const rows = phaseRows(S.pillShareBy(nights, nightPhase), v => `${v.share} %`);
     if (rows) body += `<h4>Nächte mit Tablette je Zyklusphase</h4>${rows}`;
   }
   return `<div class="card"><h3>Schlaftabletten</h3>${body}<p class="muted">Nur deine eigenen Einträge zum Nachvollziehen, keine medizinische Bewertung.</p></div>`;
@@ -1292,7 +1318,7 @@ function statsSleep() {
   if (A.hasData) {
     const all = nights.filter(x => x.sleep);
     const avgAll = all.length ? Math.round(all.reduce((s, x) => s + x.sleep, 0) / all.length) : 0;
-    const rows = phaseRows(S.averageBy(nights, n => C.phaseOf(n, A)), v => `${fmtHM(v.avg)} <small>${fmtDiff(v.avg - avgAll)}</small>`);
+    const rows = phaseRows(S.averageBy(nights, nightPhase), v => `${fmtHM(v.avg)} <small>${fmtDiff(v.avg - avgAll)}</small>`);
     out.push(`<div class="card"><h3>Schlaf je Zyklusphase</h3>${rows ? `<p class="muted">Verglichen mit deinem Gesamtschnitt (${fmtHM(avgAll)})</p>${rows}` : '<p class="muted">Ab 2 Nächten je Phase siehst du hier, ob du z. B. vor der Periode schlechter schläfst.</p>'}</div>`);
   }
   out.push(pillCard(nights));
@@ -1449,6 +1475,7 @@ let saveTimer = null;
 function openTracker(n) {
   if (n > today) return;
   closeSheet();
+  if (toastRun) hideToast(); // „Rückgängig“ von der Tageskarte würde am offenen Entwurf vorbei löschen
   loadDay(n);
   tr.q = '';
   tr.addingTag = false;
@@ -1469,6 +1496,8 @@ function loadDay(n) {
   tr.draft = entry(n);
   tr.base = { e: entry(n), pillName: state.settings.pillName };
   tr.dirty = false;
+  tr.pill = null;
+  tr.wasToday = n === today;
 }
 let trCloseT = null;
 async function closeTracker() {
@@ -1492,11 +1521,11 @@ function hideTracker() {
   setBackground(false);
   tr.n = null;
   tr.draft = null;
+  settleSleep();
   render();
   syncBar();
 }
 function commitDraft() {
-  if (tr.draft.pill && tr.draft.pill.name.trim()) state.settings.pillName = tr.draft.pill.name.trim().slice(0, PILL_MAX);
   putEntry(tr.n, tr.draft);
   const ok = save();
   if (ok) tr.dirty = false;
@@ -1506,28 +1535,47 @@ function commitDraft() {
 // Offene Änderungen sofort speichern (vor dem Schließen, Tageswechsel oder wenn die App in den Hintergrund geht)
 function flushDraft() {
   clearTimeout(saveTimer);
+  // Ein neu getippter Tablettenname wird erst hier zur Vorgabe, nicht schon beim Tippen (sonst bliebe ein halber Name stehen)
+  const p = tr.draft && tr.draft.pill, name = p ? p.name.trim().slice(0, PILL_MAX) : '';
+  if (name && p.name !== (tr.base.e.pill || {}).name && name !== state.settings.pillName) { state.settings.pillName = name; tr.dirty = true; }
   return !tr.dirty || !tr.draft || commitDraft();
 }
 function markDirty() {
   tr.dirty = true;
+  if (toastRun) hideToast();
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => { if (tr.dirty && tr.draft && commitDraft()) renderWeek(); }, 350);
+  saveTimer = setTimeout(() => { if (tr.dirty && tr.draft && commitDraft()) { renderTrTitle(); renderWeek(); } }, 350);
   updateJump();
   updateUndo();
 }
 const sameEntry = (a, b) => JSON.stringify(cleanEntry(a)) === JSON.stringify(cleanEntry(b));
 function updateUndo() { $('#tr-undo').disabled = !tr.draft || sameEntry(tr.draft, tr.base.e); }
+// Ein Feld, in dem gerade getippt wird, abschließen, bevor der Inhalt darunter wechselt
+function leaveField() { if ($('#tr-body').contains(document.activeElement)) document.activeElement.blur(); }
 function undoDay() {
+  leaveField();
+  const n = tr.n, lost = clone(tr.draft);
   tr.draft = clone(tr.base.e);
   state.settings.pillName = tr.base.pillName;
   tr.dirty = true;
-  flushDraft();
+  tr.pill = null;
+  const ok = flushDraft();
   renderTracker();
-  toast('Der Tag ist wieder wie vorher');
+  if (!ok) return; // Fehlermeldung kam schon
+  // auch das lässt sich zurücknehmen, solange die Meldung steht
+  toast('Der Tag ist wieder wie vorher', { action: 'Doch behalten', run: () => {
+    if (tr.n === n) { tr.draft = lost; tr.dirty = true; flushDraft(); renderTracker(); return; }
+    // inzwischen geschlossen oder ein anderer Tag offen
+    if (!lost.pill) lost.pill = entry(n).pill; // beim Schließen nachgetragene Tablette behalten
+    putEntry(n, lost);
+    commit();
+    if (tr.n !== null) rerenderQuick(); // „Wie am Vortag“
+  } });
 }
 function trGoto(n) {
   n = Math.min(today, n);
   if (n === tr.n) return;
+  leaveField(); // gehört noch zum alten Tag
   if (!flushDraft()) return; // Fehlermeldung kam schon, Entwurf bleibt
   loadDay(n);
   renderTracker();
@@ -1562,7 +1610,7 @@ function quickHtml() {
   const hidden = state.settings.hiddenCats;
   const prev = state.days[C.toIso(tr.n - 1)];
   const pre = prev ? copyPreview(tr.draft, prev, hidden).map(x => tagInfo(x.cat, x.id)).filter(Boolean) : [];
-  const favs = favorites(state.days, C.toIso(today - FAV_DAYS), { skip: hidden });
+  const favs = favorites(daysBut(tr.n), C.toIso(today - FAV_DAYS), { skip: hidden });
   if (!pre.length && !favs.length) return '';
   const copyBtn = pre.length
     ? `<button class="copy-btn" data-act="copy-prev">${icon('repeat', 'lead')}<span class="cb-text"><b>${tr.n === today ? 'Wie gestern' : 'Wie am Vortag'}</b><small>${esc(pre.slice(0, 3).map(t => t.label).join(', '))}${pre.length > 3 ? ` und ${pre.length - 3} mehr` : ''}</small></span><span class="cb-go" aria-hidden="true">Übernehmen</span></button>`
@@ -1585,7 +1633,7 @@ function rerenderQuick() {
 
 function renderTrTitle() {
   const p = dayPhase(tr.n);
-  $('#tr-title').innerHTML = `<b>${esc(tr.n === today ? `Heute, ${fTitle(tr.n)}` : fWdTitle(tr.n))}</b>${p ? `<small>Zyklustag ${p.info.day}${PHASE_NAME[p.phase] ? `, ${PHASE_NAME[p.phase].replace(' (geschätzt)', '')}` : ''}</small>` : ''}`;
+  $('#tr-title').innerHTML = `<b>${esc(tr.n === today ? `Heute, ${fTitle(tr.n)}` : fWdTitle(tr.n))}</b>${p ? `<small>Zyklustag ${p.info.day}${PHASE_NAME[p.phase] && !periodGap(p, tr.n) ? `, ${PHASE_NAME[p.phase].replace(' (geschätzt)', '')}` : ''}</small>` : ''}`;
 }
 function renderTracker() {
   renderTrTitle();
@@ -1764,10 +1812,11 @@ async function deleteCustomTag(name) {
   if (!await confirmSheet(`Tag „${name}“ löschen?`, n ? `Er wird auch aus ${plural(n, 'Tag', 'Tagen')} entfernt.` : '', 'Tag löschen', 'danger')) return;
   const before = clone(state.settings.customTags);
   const days = Object.keys(state.days).filter(iso => state.days[iso].custom.includes(name)).map(C.toNum);
-  change(days, () => {
+  const ok = change(days, () => {
     state.settings.customTags = before.filter(t => t !== name);
     for (const d of days) { const e = entry(d); e.custom = e.custom.filter(t => t !== name); putEntry(d, e); }
   }, null);
+  if (!ok) return; // Fehlermeldung steht schon da
   if (ui.lens && ui.lens.cat === 'custom' && ui.lens.id === name) ui.lens = null;
   toast('Tag gelöscht');
 }
@@ -1842,6 +1891,7 @@ async function importBackup(file) {
   const own = Object.keys(state.days).length;
   if (own && !await confirmSheet('Backup laden?', `Es enthält ${plural(count, 'eingetragenen Tag', 'eingetragene Tage')}. ${own === 1 ? 'Der aktuelle Eintrag' : `Die ${own} aktuellen Einträge`} auf diesem Gerät ${own === 1 ? 'wird' : 'werden'} dabei ersetzt.`, 'Backup laden')) return;
   const before = state;
+  data.settings.push.on = state.settings.push.on; // Mitteilungen hängen am Gerät: ein altes Backup schaltet sie nicht still aus
   state = data;
   if (!commit()) { state = before; refresh(); return; } // Speichern fehlgeschlagen: beim bisherigen Stand bleiben
   dropUndo();
@@ -1928,7 +1978,9 @@ function spotlight(sel) {
 }
 function openFromNotice(kind) {
   checkNewDay();
-  if (tr.n !== null) return; // mitten im Tracken nichts wegnehmen
+  if (tr.n !== null) { if (kind === 'track') { settleSleep(); trGoto(today); } return; } // mitten im Tracken nichts wegnehmen, nur auf heute wechseln
+  closeSheet(); // sonst liegt das Ziel hinter dem offenen Blatt
+  endAsk(null);
   if (kind === 'track') { openTracker(today); return; }
   if (kind === 'late') {
     // vergessene Periode nachtragen: Kalender im Markier-Modus
@@ -1942,7 +1994,7 @@ function openFromNotice(kind) {
   }
   const target = { bedtime: '#view-home .sleep-card', sleep: '#view-home .sleep-card', expect: '#view-home .expect-card', period: '#view-home .day-card', fertile: '#view-home .hero' }[kind];
   if (!target) return;
-  if (kind === 'bedtime') ui.forceSleep = true; // Karte „Schlafen gehen?“ zeigen, egal wie spät es ist
+  if (kind === 'bedtime') ui.forceSleep = Date.now(); // Karte „Schlafen gehen?“ zeigen, egal wie spät es ist
   ui.wheelDay = null;
   switchTab('home');
   spotlight(target);
@@ -2088,7 +2140,8 @@ async function importClue(file) {
       if (!await confirmSheet('Trotzdem importieren?', 'Die Sicherheitskopie für „Rückgängig“ ließ sich nicht speichern.', 'Importieren')) return;
     }
     const merged = {};
-    for (const [iso, e] of Object.entries(res.days)) {
+    // noch einmal auf dem Stand von jetzt: während der Rückfrage kann ein anderes Fenster etwas eingetragen haben
+    for (const [iso, e] of Object.entries(mergeDays(state.days, incoming, 'Clue').days)) {
       const c = cleanEntry(e);
       if (c) merged[iso] = c;
     }
@@ -2106,9 +2159,10 @@ async function undoImport() {
   try { saved = JSON.parse(localStorage.getItem(UNDO_KEY)); } catch { /* egal */ }
   if (!saved || !saved.data) return toast('Keine Sicherheitskopie gefunden');
   if (!await confirmSheet('Import rückgängig machen?', `Du bekommst den Stand vom ${fDMY(C.todayNum(new Date(saved.at)))} zurück. Was du seitdem eingetragen hast, geht dabei verloren.`, 'Import rückgängig machen', 'danger')) return;
-  const meta = state.meta; // laufender Schlaf-Timer, Backup-Datum usw. bleiben
+  const { meta, settings: { push: { on } } } = state; // laufender Schlaf-Timer, Backup-Datum, Mitteilungen usw. bleiben
   state = normalize(saved.data);
   state.meta = meta;
+  state.settings.push.on = on;
   if (!commit()) return;
   dropUndo();
   render();
@@ -2142,13 +2196,17 @@ function nightOf(ts) {
   return C.todayNum(d) + (d.getHours() >= 12 ? 1 : 0);
 }
 // Abgehakte Tablette in den Eintrag ihrer Nacht schreiben (wenn dort noch keine steht) und das Häkchen lösen
+const addPill = (e, ts) => {
+  if (!e.pill) e.pill = { at: nowMin(new Date(ts)), name: state.settings.pillName };
+  else if (e.pill.at === null) e.pill.at = nowMin(new Date(ts)); // von Hand angetippt, die Uhrzeit ist aber bekannt
+};
 function flushPill() {
   const m = state.meta;
   if (!m.sleepPill) return false;
   const at = m.sleepPillAt || Date.now();
   const n = nightOf(at);
   const e = entry(n);
-  if (!e.pill) e.pill = { at: nowMin(new Date(at)), name: state.settings.pillName };
+  addPill(e, at);
   putEntry(n, e);
   m.sleepPill = false;
   m.sleepPillAt = null;
@@ -2167,7 +2225,7 @@ function settleSleep() {
     changed = true;
     setTimeout(() => toast('Der Schlaf-Timer lief über 20 Stunden und wurde beendet – bitte die Nacht beim Tracken eintragen'), 300);
   }
-  if (m.sleepPill && !m.sleepStart) {
+  if (m.sleepPill && !m.sleepStart && nightOf(m.sleepPillAt || Date.now()) !== tr.n) { // nicht am offenen Entwurf vorbei schreiben
     const n = nightOf(m.sleepPillAt || Date.now());
     const now = new Date();
     const t = C.todayNum(now);
@@ -2184,7 +2242,7 @@ async function stopSleep() {
   const begun = m.sleepStart;
   if (!begun) return;
   const end = Date.now();
-  const mins = Math.round((end - begun) / 60000);
+  const mins = clockMins(begun, end);
   if (mins < 30) {
     if (!await confirmSheet('Timer beenden?', 'Das waren weniger als 30 Minuten. Die Schlafdauer wird nicht gespeichert.', 'Timer beenden')) return;
     clearSleepTimer();
@@ -2212,7 +2270,7 @@ async function stopSleep() {
     e.wake = nowMin(new Date(end));
     e.sleep = mins; // tatsächlich vergangene Zeit – stimmt auch in der Nacht der Zeitumstellung
   }
-  if (m.sleepPill && !e.pill) e.pill = { at: nowMin(new Date(m.sleepPillAt || begun)), name: state.settings.pillName };
+  if (m.sleepPill) addPill(e, m.sleepPillAt || begun);
   m.sleepPill = false;
   m.sleepPillAt = null;
   putEntry(wakeDay, e);
@@ -2240,7 +2298,10 @@ function quickTag(n, cat, id) {
   const e = entry(n);
   if (cat === 'custom') { const i = e.custom.indexOf(id); if (i >= 0) e.custom.splice(i, 1); else e.custom.push(id); } else toggle(e.tags, cat, id);
   const lost = CAT[cat] && CAT[cat].clears === 'period' && C.isPeriodDay(state.days[C.toIso(n)]);
-  if (change([n], () => putEntry(n, e), lost ? 'Periode durch Schmierblutung ersetzt' : null)) pop($(cat === 'custom' ? `main [data-qtag="${CSS.escape(id)}"].on` : `main [data-q="${cat}:${id}"].on`));
+  const had = state.days[C.toIso(n)];
+  const gone = cat !== 'custom' && had ? (had.tags[cat] || []).filter(x => x !== id && !(e.tags[cat] || []).includes(x)).length : 0;
+  const msg = lost ? 'Periode durch Schmierblutung ersetzt' : gone ? `${tagInfo(cat, id).label} eingetragen, ${plural(gone, 'Eintrag', 'Einträge')} ersetzt` : null;
+  if (change([n], () => putEntry(n, e), msg)) pop($(cat === 'custom' ? `main [data-qtag="${CSS.escape(id)}"].on` : `main [data-q="${cat}:${id}"].on`));
 }
 function goMonth(n) { ui.calView = 'month'; ui.y = yearOf(n); ui.m = monthOf(n); }
 
@@ -2296,12 +2357,12 @@ const ACTIONS = {
     $('.lens-row').scrollLeft = x;
   },
   'pat-cat'(el) {
-    const x = $('.lens-row').scrollLeft;
+    const x = $('#view-stats .lens-row').scrollLeft;
     ui.patCat = el.dataset.cat || null;
     renderStats();
-    $('.lens-row').scrollLeft = x;
+    $('#view-stats .lens-row').scrollLeft = x;
   },
-  'search-open'() { ui.searchQ = ''; openSheet('Einträge durchsuchen', searchSheet, 'tall'); $('#entry-search').focus(); },
+  'search-open'() { openSheet('Einträge durchsuchen', searchSheet, 'tall'); $('#entry-search').focus(); $('#entry-search').select(); }, // letzte Suche bleibt stehen, Tippen ersetzt sie
   'sheet-close'() { closeSheet(); },
   'report-open'() { openSheet('Bericht für den Arzttermin', reportSheet); },
   'report-months'(el) { report.months = Number(el.dataset.m); redrawSheet(); },
@@ -2332,7 +2393,8 @@ const ACTIONS = {
   'year-prev'() { const ys = reviewYears(); const i = ys.indexOf(ui.reviewYear); if (i > 0) { ui.reviewYear = ys[i - 1]; renderStats(); } },
   'year-next'() { const ys = reviewYears(); const i = ys.indexOf(ui.reviewYear); if (i >= 0 && i < ys.length - 1) { ui.reviewYear = ys[i + 1]; renderStats(); } },
   'pill-toggle'() {
-    tr.draft.pill = tr.draft.pill ? null : { at: null, name: state.settings.pillName };
+    // aus und wieder an: Uhrzeit und getippter Name kommen zurück
+    if (tr.draft.pill) { tr.pill = tr.draft.pill; tr.draft.pill = null; } else tr.draft.pill = tr.pill || { at: null, name: state.settings.pillName };
     markDirty();
     rerenderSection('sleep');
   },
@@ -2340,12 +2402,13 @@ const ACTIONS = {
     if (ui.statsTab === el.dataset.v) return;
     ui.statsTab = el.dataset.v;
     renderStats();
+    slideThumbs();
     const b = $(`#view-stats [data-act="stats-tab"][data-v="${ui.statsTab}"]`);
     if (b) b.focus({ preventScroll: true });
   },
   'page'(el) { switchTab('settings', el.dataset.page); },
   'page-back'() { switchTab('settings'); },
-  'mode'(el) { state.settings.mode = el.dataset.v; save(); applyTheme(true); renderSettings(); },
+  'mode'(el) { state.settings.mode = el.dataset.v; save(); applyTheme(true); renderSettings(); slideThumbs(); },
   'news-ok'() { state.meta.seenVersion = APP_VERSION; save(); renderHome(); },
   'news-all'() { state.meta.seenVersion = APP_VERSION; save(); switchTab('settings', 'news'); },
   'guide-open'() { openGuide(); },
@@ -2358,7 +2421,7 @@ const ACTIONS = {
   'track-sleep'() { openTracker(today); jumpNow('sleep'); },
   'sleep-start'() {
     settleSleep();
-    ui.forceSleep = false;
+    ui.forceSleep = 0;
     state.meta.sleepStart = Date.now();
     if (state.meta.sleepPill && !state.meta.sleepPillAt) state.meta.sleepPillAt = Date.now();
     commit();
@@ -2436,7 +2499,7 @@ document.addEventListener('pointerdown', showTip);
 document.addEventListener('pointerover', ev => { if (ev.pointerType === 'mouse') showTip(ev); });
 
 // Dialoge: Tipp auf den Hintergrund oder Escape schließt sie
-$('#ask').addEventListener('close', () => endAsk(null));
+$('#ask').addEventListener('close', () => { if (!$('#ask').open) endAsk(null); }); // „close“ kommt verspätet: eine schon gestellte nächste Frage nicht abbrechen
 $('#sheet').addEventListener('close', () => { sheetDraw = null; $('#sheet-body').innerHTML = ''; });
 for (const dlg of $$('dialog')) dlg.addEventListener('click', ev => { if (ev.target === dlg) dlg.close(); });
 
@@ -2686,14 +2749,29 @@ document.addEventListener('visibilitychange', () => {
     if (tr.n !== null) flushDraft();
   } else {
     checkNewDay();
+    const settled = settleSleep(); // vor dem Tageswechsel, damit der neue Tag die Tablette der Nacht schon zeigt
+    // Tracker stand noch auf dem gestrigen „Heute“: am neuen Morgen auf heute wechseln, sonst landet alles auf dem Vortag
+    if (tr.n !== null && tr.wasToday && tr.n < today && new Date().getHours() >= 4 && !$('dialog[open]')) trGoto(today);
     if (pendingReload && tr.n === null && !reloading) { reloading = true; location.reload(); return; }
-    if (settleSleep() && tr.n === null) render();
+    if (settled && tr.n === null) render();
     schedulePushSync();
     watchNotice();
     if (swReg) swReg.update().catch(() => {});
   }
 });
 addEventListener('pagehide', () => { if (tr.n !== null) flushDraft(); });
+// In einem zweiten Fenster geändert (nur im Browser möglich): dessen Stand übernehmen statt ihn zu überschreiben
+addEventListener('storage', ev => {
+  if (ev.key !== KEY || !ev.newValue) return;
+  state = load();
+  if (toastRun) hideToast(); // „Rückgängig“ würde die Änderung von dort mit verwerfen
+  applyTheme();
+  // Noch nicht Gespeichertes steht im Entwurf und bleibt. Der offene Tag wird nur neu geladen, wenn er sich dort geändert hat.
+  const reload = tr.n !== null && !tr.dirty && !sameEntry(entry(tr.n), tr.draft);
+  if (reload) loadDay(tr.n);
+  refresh();
+  if (reload) renderTracker();
+});
 function tick() {
   checkNewDay();
   const settled = settleSleep();
