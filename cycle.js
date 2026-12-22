@@ -272,6 +272,8 @@ export function analyze(data, today) {
     predicted: new Set(),
     fertile: new Set(),
     ovulation: new Set(),
+    pastFertile: new Set(),   // dasselbe rückblickend für abgeschlossene Zyklen (wie im Zyklus-Rad)
+    pastOvulation: new Set(),
     hasData: !!last,
   };
   if (!last) return res;
@@ -304,6 +306,15 @@ export function analyze(data, today) {
   for (const w of windows) {
     for (let d = w.start; d <= w.end; d++) res.fertile.add(d);
     res.ovulation.add(w.ov);
+  }
+
+  // Abgeschlossene Zyklen: Eisprung rückwärts von der Periode, die wirklich kam. Gleiche Rechnung wie cycleAt(),
+  // damit Kalender und Zyklus-Rad für vergangene Tage dasselbe zeigen.
+  for (let i = 0; i + 1 < periods.length; i++) {
+    if (cycles[i].note) continue;
+    const ov = Math.max(periods[i + 1].start - luteal, periods[i].end + 1);
+    for (let d = Math.max(ov - 5, periods[i].end + 1); d <= ov + 1 && d < periods[i + 1].start; d++) res.pastFertile.add(d);
+    res.pastOvulation.add(ov);
   }
 
   Object.assign(res, {

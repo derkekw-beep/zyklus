@@ -3,7 +3,7 @@
 // Eine neue Version wird beim Installieren vollständig geladen (sonst bleibt die alte aktiv),
 // danach lädt sich die App selbst neu. Offline läuft sie aus dem Cache.
 // Bei jeder Änderung an der App die Versionsnummer erhöhen (macht tools/deploy.mjs).
-const VERSION = 'zyklus-v24';
+const VERSION = 'zyklus-v25';
 const FILES = [
   './',
   './index.html',
@@ -17,6 +17,10 @@ const FILES = [
   './ics.js',
   './insights.js',
   './push.js',
+  './icons.js',
+  './glass.js',
+  './pdf.js',
+  './report.js',
   './kalender.html',
   './kalender.js',
   './boot.js',
